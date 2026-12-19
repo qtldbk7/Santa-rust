@@ -1,0 +1,53 @@
+name: Santa Windows
+
+# Place this file at .github/workflows/build-santa.yml in a GitHub repository.
+# Upload Santa-Rust-source.zip to the repository root without extracting it.
+on:
+  push:
+    paths:
+      - Santa-Rust-source.zip
+      - .github/workflows/build-santa.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Unpack the Rust project
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath Santa-Rust-source.zip -DestinationPath work
+          if (!(Test-Path work/santa-rust/Cargo.toml)) {
+            throw 'Expected santa-rust/Cargo.toml inside Santa-Rust-source.zip'
+          }
+          rustc --version
+          cargo --version
+
+      - name: Test
+        working-directory: work/santa-rust
+        run: cargo test --offline --target x86_64-pc-windows-msvc
+
+      - name: Build 64-bit Windows EXE
+        working-directory: work/santa-rust
+        run: cargo build --release --offline --target x86_64-pc-windows-msvc --target-dir target
+
+      - name: Prepare Santa-Rust.exe
+        shell: pwsh
+        run: |
+          Copy-Item work/santa-rust/target/x86_64-pc-windows-msvc/release/santa-rust.exe Santa-Rust.exe
+          Get-FileHash Santa-Rust.exe -Algorithm SHA256 | Format-List
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Santa-Windows-x64
+          path: Santa-Rust.exe
+          if-no-files-found: error
+          retention-days: 7
